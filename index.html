@@ -26,7 +26,7 @@
     <header class="top"><div class="room-name"><i></i><span id="roomTitle">약속 모임</span></div><h1 class="title">가능한 달과<br>날짜를 골라주세요</h1><p class="desc">날짜를 누르면 바로 선택되고, 메뉴에서 시간 설정과 현황 확인을 할 수 있어요.</p></header>
     <section class="share-box"><strong>공유 링크</strong><p>친구들은 이 링크로 들어오면 바로 이 일정 선택 화면부터 보여요.</p><div class="share-link-row"><input id="shareLink" class="share-link" readonly /><button id="copyLinkButton" class="copy-btn" type="button">복사</button></div></section>
     <section class="card"><label>내 이름</label><div class="name-row"><input id="nameInput" class="name-input" type="text" placeholder="이름을 적어주세요!" /><button id="nameConfirm" class="small-btn" type="button">확인</button></div><div id="memberToggle" class="guide-box"><div class="guide-summary"><div><strong id="progressText">0명 중 0명 참여 완료</strong><span>패널을 누르면 참여자를 확인해요</span></div><div class="step-pill">참여자 보기</div></div><div class="member-panel"><div class="member-panel-title"><span>참여 완료</span><span id="memberCount">0명</span></div><div id="memberRow" class="member-row"><div class="empty">아직 참여자가 없어요.</div></div></div></div><div class="section-title"><h2>달 선택</h2><span>1월부터 12월까지</span></div><div id="monthGrid" class="month-grid"></div></section>
-    <section class="card"><div class="section-title"><h2 id="calendarTitle">5월 날짜 선택</h2><span id="monthLabel">2026 05</span></div><div class="weekdays"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div><div id="calendar" class="calendar"></div><div class="legend"><span><i></i>내 선택</span></div></section>
+    <section class="card"><div class="section-title"><h2 id="calendarTitle">현재 월 날짜 선택</h2><span id="monthLabel"></span></div><div class="weekdays"><div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div></div><div id="calendar" class="calendar"></div><div class="legend"><span><i></i>내 선택</span></div></section>
     <button id="saveButton" class="main-btn" type="button">내 일정 저장하기</button>
     <button id="deleteRoomButton" class="danger-btn" type="button">방 폭파하기</button>
     <div class="copyright">개인 제작 서비스입니다.<br>무단 배포·유료 판매·상업적 이용은 삼가주세요 :)<br><br>Made by 김연두 · yaksoq</div>
@@ -35,7 +35,7 @@
   <section id="detailScreen" class="screen detail-screen">
     <div class="detail-header"><button id="backButton" class="back-btn" type="button">‹</button><h1 id="detailTitle" class="detail-title">시간 선택</h1></div>
     <section class="card">
-      <div class="date-pill"><strong id="detailDateText">2026.05.25</strong></div>
+      <div class="date-pill"><strong id="detailDateText"></strong></div>
       <div class="range-preview"><span>선택된 가능 시간</span><h2 id="rangeText">시간을 선택해주세요</h2></div>
       <button id="fullDayOption" class="full-day-option" type="button"><div><strong>All Day</strong></div><div class="toggle"></div></button>
       <div class="section-title"><h2>시간 휠</h2></div>
@@ -69,7 +69,13 @@
   const hours=Array.from({length:25},(_,i)=>i);
   const blankValue="blank";
   const itemHeight=46;
-  let participants=[],selections={},selectedMonth=5,selectedDay=23,currentUser="",currentRoomId="",currentRoomName="",roomUnsubscribe=null;
+  function getKoreaToday(){
+    const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Seoul",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date());
+    const value=type=>Number(parts.find(part=>part.type===type).value);
+    return {year:value("year"),month:value("month"),day:value("day")};
+  }
+  const initialKoreaDate=getKoreaToday();
+  let participants=[],selections={},selectedYear=initialKoreaDate.year,selectedMonth=initialKoreaDate.month,selectedDay=initialKoreaDate.day,currentUser="",currentRoomId="",currentRoomName="",roomUnsubscribe=null;
   let dayMenuTimeout=null,activeDayMenu=null;
   let calendarPointerDown=false,calendarDragged=false,calendarLastDay=null,calendarPointerId=null,suppressCalendarClick=false;
   let startHour=blankValue,endHour=blankValue,startManualText="",endManualText="",startMinute=null,endMinute=null,isFullDay=false,startTimer=null,endTimer=null,currentMemo="";
@@ -83,7 +89,7 @@
   function roomRef(){return ref(db,"rooms/"+currentRoomId)}
   function showScreen(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));qs(id).classList.add("active");window.scrollTo(0,0)}
   function toast(msg){const t=qs("toast");t.textContent=msg;t.classList.remove("show");void t.offsetWidth;t.classList.add("show");clearTimeout(window.__toast);window.__toast=setTimeout(()=>t.classList.remove("show"),1800)}
-  function key(m=selectedMonth,d=selectedDay){return m+"-"+d}
+  function key(y=selectedYear,m=selectedMonth,d=selectedDay){return y+"-"+m+"-"+d}
   function safeObj(value){return value&&typeof value==="object"?value:{}}
   async function saveRoomPatch(patch){if(!currentRoomId)return;await update(roomRef(),patch)}
   async function saveFullRoom(){if(!currentRoomId)return;await set(roomRef(),{id:currentRoomId,name:currentRoomName,participants,selections,updatedAt:Date.now()})}
@@ -138,7 +144,7 @@
   function renderAll(){renderMembers();renderMonths();renderCalendar()}
   function renderMembers(){qs("progressText").textContent=participants.length+"명 중 "+participants.length+"명 참여 완료";qs("memberCount").textContent=participants.length+"명";const row=qs("memberRow");row.innerHTML="";if(!participants.length){row.innerHTML='<div class="empty">아직 참여자가 없어요.</div>';return}participants.forEach(n=>{const c=document.createElement("div");c.className="member-chip";c.innerHTML="<i></i>"+n;row.appendChild(c)})}
   function renderMonths(){const grid=qs("monthGrid");grid.innerHTML="";months.forEach((m,i)=>{const month=i+1,b=document.createElement("button");b.className="month-chip"+(month===selectedMonth?" active":"");b.textContent=m;b.addEventListener("click",()=>{selectedMonth=month;selectedDay=1;renderAll()});grid.appendChild(b)})}
-  function daysInMonth(m){return new Date(2026,m,0).getDate()}function firstDay(m){return new Date(2026,m-1,1).getDay()}function dayPeople(m,d){return Object.keys(selections[m+"-"+d]||{})}function hasMine(m,d){return !!(currentUser&&selections[m+"-"+d]&&selections[m+"-"+d][currentUser])}function dots(c){return '<div class="dots">'+Array.from({length:Math.min(c,6)}).map(()=>'<i></i>').join('')+'</div>'}function clearDayMenu(){
+  function daysInMonth(m){return new Date(selectedYear,m,0).getDate()}function firstDay(m){return new Date(selectedYear,m-1,1).getDay()}function dayPeople(m,d){return Object.keys(selections[key(selectedYear,m,d)]||{})}function hasMine(m,d){const dayData=selections[key(selectedYear,m,d)];return !!(currentUser&&dayData&&dayData[currentUser])}function dots(c){return '<div class="dots">'+Array.from({length:Math.min(c,6)}).map(()=>'<i></i>').join('')+'</div>'}function clearDayMenu(){
     clearTimeout(dayMenuTimeout);
     dayMenuTimeout=null;
     activeDayMenu=null;
@@ -153,7 +159,7 @@
   }
   async function ensureOwnDateSelected(month,day){
     if(!currentUser){toast("이름 확인을 먼저 눌러줘");return false}
-    const dayKey=month+"-"+day;
+    const dayKey=key(selectedYear,month,day);
     if(selections[dayKey]&&selections[dayKey][currentUser])return true;
     if(!selections[dayKey])selections[dayKey]={};
     selections[dayKey][currentUser]={allDay:false,startHour:blankValue,endHour:blankValue,memo:"",dateOnly:true,updatedAt:Date.now()};
@@ -189,8 +195,8 @@
     return el&&el.closest?el.closest("#calendar .day:not(.blank)"):null;
   }
   function renderCalendar(){
-    qs("calendarTitle").textContent=selectedMonth+"월 날짜 선택";
-    qs("monthLabel").textContent="2026 "+String(selectedMonth).padStart(2,"0");
+    qs("calendarTitle").textContent=selectedYear+"년 "+selectedMonth+"월 날짜 선택";
+    qs("monthLabel").textContent=selectedYear+" "+String(selectedMonth).padStart(2,"0");
     const cal=qs("calendar");cal.innerHTML="";
     for(let i=0;i<firstDay(selectedMonth);i++){const blank=document.createElement("div");blank.className="day blank";cal.appendChild(blank)}
     for(let d=1;d<=daysInMonth(selectedMonth);d++){
@@ -284,7 +290,7 @@
     const existing=selections[key()]&&selections[key()][currentUser]?selections[key()][currentUser]:null;
     if(existing){isFullDay=!!existing.allDay;startMinute=Number.isInteger(existing.startMinute)?existing.startMinute:null;endMinute=Number.isInteger(existing.endMinute)?existing.endMinute:null;startHour=(existing.startHour!==undefined&&existing.startHour!==blankValue)?existing.startHour:(startMinute!==null?Math.floor(startMinute/60):blankValue);endHour=(existing.endHour!==undefined&&existing.endHour!==blankValue)?existing.endHour:(endMinute!==null?Math.floor(endMinute/60):blankValue);startManualText=startMinute!==null?formatMinutes(startMinute):"";endManualText=endMinute!==null?formatMinutes(endMinute):"";currentMemo=existing.memo||""}
     else{isFullDay=false;startHour=blankValue;endHour=blankValue;startMinute=null;endMinute=null;startManualText="";endManualText="";currentMemo=""}
-    qs("detailTitle").innerHTML=selectedMonth+"월 "+selectedDay+"일<br>가능 시간 선택";qs("detailDateText").textContent=`2026.${String(selectedMonth).padStart(2,"0")}.${String(selectedDay).padStart(2,"0")}`;qs("detailMemo").value=currentMemo;qs("startTimeInput").value=startManualText;qs("endTimeInput").value=endManualText;qs("startTimeInput").classList.remove("invalid");qs("endTimeInput").classList.remove("invalid");updateWheelUI();showScreen("detailScreen");
+    qs("detailTitle").innerHTML=selectedYear+"년 "+selectedMonth+"월 "+selectedDay+"일<br>가능 시간 선택";qs("detailDateText").textContent=`${selectedYear}.${String(selectedMonth).padStart(2,"0")}.${String(selectedDay).padStart(2,"0")}`;qs("detailMemo").value=currentMemo;qs("startTimeInput").value=startManualText;qs("endTimeInput").value=endManualText;qs("startTimeInput").classList.remove("invalid");qs("endTimeInput").classList.remove("invalid");updateWheelUI();showScreen("detailScreen");
   }
 
   function updateWheelLockState(){
@@ -377,7 +383,7 @@
   qs("detailMemo").addEventListener("input",e=>{currentMemo=e.target.value});
   qs("detailSave").addEventListener("click",async()=>{if(!currentUser){toast("이름 확인을 먼저 눌러줘");return}if(!isFullDay){const startTextInvalid=!!startManualText.trim()&&startMinute===null;const endTextInvalid=!!endManualText.trim()&&endMinute===null;const start=effectiveStart(),end=effectiveEnd();if(startTextInvalid||endTextInvalid|| (start!==null&&end!==null&&end<=start)){if(startTextInvalid|| (start!==null&&end!==null&&end<=start&&startManualText.trim()))qs("startTimeInput").classList.add("invalid");if(endTextInvalid|| (start!==null&&end!==null&&end<=start&&endManualText.trim()))qs("endTimeInput").classList.add("invalid");toast("시간을 HH:MM 형식으로 입력하고 종료 시간은 시작 시간보다 늦게 설정해줘");return}}if(!selections[key()])selections[key()]={};selections[key()][currentUser]=buildSelectionData();await saveRoomPatch({selections,updatedAt:Date.now()});renderAll();showScreen("scheduleScreen");toast(formatRange()+" 저장됐어요")});
 
-  function openStatusPanel(){const k=key(),people=Object.entries(selections[k]||{});qs("panelTitle").textContent=selectedMonth+"월 "+selectedDay+"일 현황";qs("panelCount").textContent=people.length+"명";qs("statusList").innerHTML=people.length?people.map(([n,v])=>'<div class="status-person"><div class="status-person-top"><span class="status-name">'+n+'</span><span class="status-badge">선택 완료</span></div><div class="status-times">'+formatRangeFromData(v)+(v.memo?'<br>'+v.memo:'')+'</div></div>').join(''):'<div class="empty">아직 이 날을 선택한 사람이 없어요.</div>';qs("panelDim").classList.add("open");qs("statusPanel").classList.add("open")}
+  function openStatusPanel(){const k=key(),people=Object.entries(selections[k]||{});qs("panelTitle").textContent=selectedYear+"년 "+selectedMonth+"월 "+selectedDay+"일 현황";qs("panelCount").textContent=people.length+"명";qs("statusList").innerHTML=people.length?people.map(([n,v])=>'<div class="status-person"><div class="status-person-top"><span class="status-name">'+n+'</span><span class="status-badge">선택 완료</span></div><div class="status-times">'+formatRangeFromData(v)+(v.memo?'<br>'+v.memo:'')+'</div></div>').join(''):'<div class="empty">아직 이 날을 선택한 사람이 없어요.</div>';qs("panelDim").classList.add("open");qs("statusPanel").classList.add("open")}
   function closeStatusPanel(){qs("panelDim").classList.remove("open");qs("statusPanel").classList.remove("open")}
   async function init(){const params=new URLSearchParams(location.search);const id=params.get("room");if(id)await loadRoom(id);else{showScreen("createScreen");renderAll()}}
   init();
