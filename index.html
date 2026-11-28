@@ -89,8 +89,18 @@
   function roomRef(){return ref(db,"rooms/"+currentRoomId)}
   function showScreen(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));qs(id).classList.add("active");window.scrollTo(0,0)}
   function toast(msg){const t=qs("toast");t.textContent=msg;t.classList.remove("show");void t.offsetWidth;t.classList.add("show");clearTimeout(window.__toast);window.__toast=setTimeout(()=>t.classList.remove("show"),1800)}
-  function key(y=selectedYear,m=selectedMonth,d=selectedDay){return y+"-"+m+"-"+d}
+  function key(m=selectedMonth,d=selectedDay){return m+"-"+d}
   function safeObj(value){return value&&typeof value==="object"?value:{}}
+  function normalizeSelections(value){
+    const source=safeObj(value),normalized={...source};
+    for(const [storedKey,dayData] of Object.entries(source)){
+      const match=storedKey.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if(!match||Number(match[1])!==selectedYear)continue;
+      const legacyKey=Number(match[2])+"-"+Number(match[3]);
+      if(!normalized[legacyKey])normalized[legacyKey]=dayData;
+    }
+    return normalized;
+  }
   async function saveRoomPatch(patch){if(!currentRoomId)return;await update(roomRef(),patch)}
   async function saveFullRoom(){if(!currentRoomId)return;await set(roomRef(),{id:currentRoomId,name:currentRoomName,participants,selections,updatedAt:Date.now()})}
   function formatHour(hour){if(hour===blankValue||hour===null||hour===undefined)return "선택 안 함";return String(hour).padStart(2,"0")+":00"}
@@ -118,7 +128,7 @@
 
   async function loadRoom(id){
     currentRoomId=id;const snapshot=await get(child(ref(db),"rooms/"+id));
-    if(snapshot.exists()){const room=snapshot.val();currentRoomName=room.name||"약속 모임";participants=Array.isArray(room.participants)?room.participants:[];selections=safeObj(room.selections)}
+    if(snapshot.exists()){const room=snapshot.val();currentRoomName=room.name||"약속 모임";participants=Array.isArray(room.participants)?room.participants:[];selections=normalizeSelections(room.selections)}
     else{currentRoomName="약속 모임";participants=[];selections={};await set(ref(db,"rooms/"+id),{id,name:currentRoomName,participants:[],selections:{},createdAt:Date.now(),updatedAt:Date.now()})}
     qs("roomTitle").textContent=currentRoomName;qs("shareLink").value=getRoomUrl(id);loadCurrentUser();listenRoom(id);showScreen("scheduleScreen");renderAll();
   }
@@ -126,7 +136,7 @@
   function listenRoom(id){
     if(roomUnsubscribe)roomUnsubscribe();
     roomUnsubscribe=onValue(ref(db,"rooms/"+id),snapshot=>{
-      if(!snapshot.exists())return;const room=snapshot.val();currentRoomName=room.name||currentRoomName||"약속 모임";participants=Array.isArray(room.participants)?room.participants:[];selections=safeObj(room.selections);qs("roomTitle").textContent=currentRoomName;qs("shareLink").value=getRoomUrl(id);renderMembers();renderMonths();if(!calendarPointerDown&&!activeDayMenu)renderCalendar();if(qs("statusPanel").classList.contains("open"))openStatusPanel();
+      if(!snapshot.exists())return;const room=snapshot.val();currentRoomName=room.name||currentRoomName||"약속 모임";participants=Array.isArray(room.participants)?room.participants:[];selections=normalizeSelections(room.selections);qs("roomTitle").textContent=currentRoomName;qs("shareLink").value=getRoomUrl(id);renderMembers();renderMonths();if(!calendarPointerDown&&!activeDayMenu)renderCalendar();if(qs("statusPanel").classList.contains("open"))openStatusPanel();
     });
   }
 
@@ -144,7 +154,7 @@
   function renderAll(){renderMembers();renderMonths();renderCalendar()}
   function renderMembers(){qs("progressText").textContent=participants.length+"명 중 "+participants.length+"명 참여 완료";qs("memberCount").textContent=participants.length+"명";const row=qs("memberRow");row.innerHTML="";if(!participants.length){row.innerHTML='<div class="empty">아직 참여자가 없어요.</div>';return}participants.forEach(n=>{const c=document.createElement("div");c.className="member-chip";c.innerHTML="<i></i>"+n;row.appendChild(c)})}
   function renderMonths(){const grid=qs("monthGrid");grid.innerHTML="";months.forEach((m,i)=>{const month=i+1,b=document.createElement("button");b.className="month-chip"+(month===selectedMonth?" active":"");b.textContent=m;b.addEventListener("click",()=>{selectedMonth=month;selectedDay=1;renderAll()});grid.appendChild(b)})}
-  function daysInMonth(m){return new Date(selectedYear,m,0).getDate()}function firstDay(m){return new Date(selectedYear,m-1,1).getDay()}function dayPeople(m,d){return Object.keys(selections[key(selectedYear,m,d)]||{})}function hasMine(m,d){const dayData=selections[key(selectedYear,m,d)];return !!(currentUser&&dayData&&dayData[currentUser])}function dots(c){return '<div class="dots">'+Array.from({length:Math.min(c,6)}).map(()=>'<i></i>').join('')+'</div>'}function clearDayMenu(){
+  function daysInMonth(m){return new Date(selectedYear,m,0).getDate()}function firstDay(m){return new Date(selectedYear,m-1,1).getDay()}function dayPeople(m,d){return Object.keys(selections[key(m,d)]||{})}function hasMine(m,d){const dayData=selections[key(m,d)];return !!(currentUser&&dayData&&dayData[currentUser])}function dots(c){return '<div class="dots">'+Array.from({length:Math.min(c,6)}).map(()=>'<i></i>').join('')+'</div>'}function clearDayMenu(){
     clearTimeout(dayMenuTimeout);
     dayMenuTimeout=null;
     activeDayMenu=null;
@@ -159,7 +169,7 @@
   }
   async function ensureOwnDateSelected(month,day){
     if(!currentUser){toast("이름 확인을 먼저 눌러줘");return false}
-    const dayKey=key(selectedYear,month,day);
+    const dayKey=key(month,day);
     if(selections[dayKey]&&selections[dayKey][currentUser])return true;
     if(!selections[dayKey])selections[dayKey]={};
     selections[dayKey][currentUser]={allDay:false,startHour:blankValue,endHour:blankValue,memo:"",dateOnly:true,updatedAt:Date.now()};
