@@ -352,7 +352,7 @@
     updateWheelUI();
   });
   function normalizeManualTimeInput(input){
-    const digits=input.value.replace(/\\D/g,"").slice(0,4);
+    const digits=input.value.replace(/\D/g,"").slice(0,4);
     const formatted=digits.length>2?digits.slice(0,2)+":"+digits.slice(2):digits;
     if(input.value!==formatted){
       input.value=formatted;
