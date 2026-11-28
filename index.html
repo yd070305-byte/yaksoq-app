@@ -351,8 +351,17 @@
     qs("endTimeInput").classList.remove("invalid");
     updateWheelUI();
   });
+  function normalizeManualTimeInput(input){
+    const digits=input.value.replace(/\\D/g,"").slice(0,4);
+    const formatted=digits.length>2?digits.slice(0,2)+":"+digits.slice(2):digits;
+    if(input.value!==formatted){
+      input.value=formatted;
+      try{input.setSelectionRange(formatted.length,formatted.length)}catch(e){}
+    }
+    return formatted;
+  }
   function handleManualTimeInput(side){
-    const input=qs(side+"TimeInput"),text=input.value;
+    const input=qs(side+"TimeInput"),text=normalizeManualTimeInput(input);
     if(side==="start"){startManualText=text;startMinute=parseManualTime(text,"start");}
     else{endManualText=text;endMinute=parseManualTime(text,"end");}
     input.classList.toggle("invalid",!!text.trim()&&parseManualTime(text,side)===null);
